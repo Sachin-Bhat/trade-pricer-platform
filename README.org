@@ -1,0 +1,84 @@
+#+title: Trade Pricer Platform
+
+Minimal EUR European option pricer using Black-Scholes. Built for quick pre-trade quoting and light risk what-ifs. Rates are continuously compounded; outputs are per unit notional unless a notional is provided.
+
+* Product at a Glance
+- Vanilla EUR European calls/puts; price and Greeks (delta, gamma, vega, theta, rho).
+- Scenarioing: spot/vol/rate bumps, spot×vol heatmaps, payoff/smile visuals, synthetic ladders.
+#+NAME: features
+- Data hooks: Yahoo Finance for spot, FRED for rates (API key required).
+- Delivery: Python API, CLI, and Panel UI (Material design).
+- Pure Python 3.12+; minimal dependency set.
+
+* When to Use
+- Pre-trade quoting or sanity checks for vanilla EUR options where a flat vol and Black-Scholes assumptions are sufficient.
+- Quick risk sweeps (spot/vol/rate) and heatmaps during client conversations.
+- Educational/demonstration environments; not intended for exotic payoff features, smile surfaces, or production booking without validation.
+
+* Key Modelling Assumptions
+- Black-Scholes, European exercise, no early exercise or barriers.
+- Flat implied volatility; no skew/smile surface.
+- Continuous compounding for rates; ~dividend_yield~ can represent foreign yield for FX.
+- No quanto, no stochastic rates/vol, no funding or credit adjustments.
+- Outputs scale by ~notional~ when provided; otherwise per unit.
+- This tool is for illustration and education; it is not investment advice.
+
+* Usage
+#+begin_src python
+from trade_pricer_platform import (
+    EuropeanOption,
+    price_and_greeks,
+    fetch_fred_series_latest,
+    fetch_yahoo_spot,
+    generate_scenarios,
+)
+
+spot = fetch_yahoo_spot("EURUSD=X")  # last close EUR/USD FX rate
+rate = fetch_fred_series_latest("DGS1", api_key="YOUR_FRED_KEY") / 100.0  # 1y UST rate
+
+params = EuropeanOption(
+    option_type="call",
+    spot=spot,        # EUR spot
+    strike=1.09,      # EUR strike (e.g., 1.09 USD per EUR)
+    maturity=1.0,     # years to expiry
+    rate=rate,        # risk-free, cont. comp.
+    volatility=0.20,  # annualized implied vol
+    dividend_yield=0.0,
+    notional=1_000_000.0,
+)
+
+metrics = price_and_greeks(params)
+print(metrics)
+
+# Quick scenario grid (±1% spot/vol, ±1bp rate)
+grid = generate_scenarios(params)
+for row in grid:
+    print(row)
+#+end_src
+
+Note: FRED access requires an API key. Pass ~api_key~ explicitly or set the ~FRED_API_KEY~ environment variable.
+
+Expected values for the example above (per 1mm notional):
+- price ~ 8.4333e6
+- delta ~ 5.5962e5
+- gamma ~ 1.9724e4
+- vega ~ 3.9448e7
+- theta ~ -4.4201e6
+- rho ~ 4.7528e7
+
+* Example Trades (tickets)
+- **1y EUR call vs USD, ATM-ish** :: ~spot=1.10~, ~strike=1.09~, ~tenor=1.0y~, ~vol=20%~, ~rate=1.0%~, ~dividend_yield=0.0~, ~notional=1,000,000~. Use for quick mid pricing and delta/vega pull.
+- **6m EUR put (downside cover)** :: ~spot=1.10~, ~strike=1.05~, ~tenor=0.5y~, ~vol=18%~, ~rate=1.0%~, ~dividend_yield=0.0~, ~notional=2,000,000~. Check premium budget and spot/vol ladders.
+- **3m gamma clip** :: ~spot=1.10~, ~strike=1.10~, ~tenor=0.25y~, ~vol=22%~, ~rate=0.8%~, ~dividend_yield=0.0~, ~notional=5,000,000~. Inspect gamma/theta and short-dated exposure.
+
+* Running the UI / CLI
+- Panel UI (sliders, preset buttons, heatmap, smile, ladders): ~uv run panel serve scripts/panel_app.py --autoreload --show~
+- Scenario CLI (spot/vol/rate bumps): ~uv run scripts/scenario_cli.py --spot 1.10 --strike 1.09 --maturity 0.5 --rate 0.01 --vol 0.20~
+- Tests: ~uv run python -m unittest discover -s tests -p "test*.py"~
+
+* uv quick start
+- Sync deps: ~uv sync~
+- Tests: ~uv run python -m unittest discover -s tests -p "test*.py"~
+- Example valuation: ~uv run python - <<'PY' ...~
+- Scenario CLI: ~uv run scripts/scenario_cli.py --spot 1.10 --strike 1.09 --maturity 0.5 --rate 0.01 --vol 0.20~
+- Panel UI (sliders, preset buttons, heatmap): ~uv run panel serve scripts/panel_app.py --autoreload --show~
